@@ -33,6 +33,13 @@ public interface TareaRepository extends JpaRepository<Tarea, Long> {
     List<Tarea> findByAsignadoAIdAndEstado(Long usuarioId, EstadoTarea estado);
 
     /**
+     * Lista tareas asignadas a un técnico sin filtrar por estado.
+     * @param usuarioId id del técnico
+     * @return lista de tareas asignadas
+     */
+    List<Tarea> findByAsignadoAId(Long usuarioId);
+
+    /**
      * Cuenta cuántas tareas tiene una orden.
      * @param ordenId id de la orden
      * @return cantidad de tareas

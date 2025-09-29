@@ -132,7 +132,10 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
     /** Cierra la OM: recalcula totales, marca como CERRADA y atiende alertas de KM del plan. */
     @Override
     public OrdenDTO cerrar(Long ordenId, OrdenDTO dto) {
-        OrdenMantenimiento om = ordenRepo.findById(odrenIdSafe(ordenId))
+        if (ordenId == null || ordenId <= 0) {
+            throw new ReglaNegocioException("El identificador de la orden es obligatorio");
+        }
+        OrdenMantenimiento om = ordenRepo.findById(ordenId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Orden no encontrada"));
         if (om.getEstado() == EstadoOrden.CERRADA)
             throw new ReglaNegocioException("La orden ya está cerrada");

@@ -1,0 +1,148 @@
+package com.progra.tesis.fjchanataxi.service;
+
+import com.progra.tesis.fjchanataxi.dto.PlanDTO;
+import com.progra.tesis.fjchanataxi.model.PlanMantenimiento;
+import com.progra.tesis.fjchanataxi.model.Vehiculo;
+import com.progra.tesis.fjchanataxi.repository.PlanMantenimientoRepository;
+import com.progra.tesis.fjchanataxi.repository.VehiculoRepository;
+import com.progra.tesis.fjchanataxi.service.exception.RecursoNoEncontradoException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/** Lógica de negocio para Planes de Mantenimiento. */
+@Service @RequiredArgsConstructor
+public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
+
+    private final PlanMantenimientoRepository planRepo;
+    private final VehiculoRepository vehiculoRepo;
+
+    /** Crea un plan para un vehículo. */
+    @Override
+    public PlanDTO crear(PlanDTO dto) {
+        Vehiculo v = vehiculoRepo.findById(dto.getVehiculoId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
+        PlanMantenimiento p = dtoToEntity(dto, new PlanMantenimiento(), v);
+        return entityToDTO(planRepo.save(p));
+    }
+
+    /** Actualiza parcialmente un plan (permite cambiar de vehículo). */
+    @Override
+    public PlanDTO actualizar(Long id, PlanDTO dto) {
+        PlanMantenimiento p = planRepo.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Plan no encontrado"));
+        Vehiculo v = (dto.getVehiculoId() != null)
+                ? vehiculoRepo.findById(dto.getVehiculoId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"))
+                : p.getVehiculo();
+        p = dtoToEntity(dto, p, v);
+        return entityToDTO(planRepo.save(p));
+    }
+
+    /** Elimina un plan por id. */
+    @Override
+    public void eliminar(Long id) {
+        PlanMantenimiento p = planRepo.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Plan no encontrado"));
+        planRepo.delete(p);
+    }
+
+    /** Obtiene detalle del plan por id. */
+    @Override
+    public PlanDTO obtener(Long id) {
+        return planRepo.findById(id).map(this::entityToDTO)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Plan no encontrado"));
+    }
+
+    /** Lista planes activos por vehículo. */
+    @Override
+    public List<PlanDTO> listarActivosPorVehiculo(Long vehiculoId) {
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream().map(this::entityToDTO).toList();
+    }
+
+    // ---- Búsquedas / soporte a alertas ----
+    @Override
+    public List<PlanDTO> listarPorVehiculo(Long vehiculoId) {
+        return planRepo.findByVehiculoId(vehiculoId).stream().map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> listarActivos() {
+        return planRepo.findByActivoTrue().stream().map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> buscarPorNombreLike(String nombre) {
+        String n = nombre == null ? "" : nombre.trim();
+        return planRepo.findByNombreContainingIgnoreCase(n).stream().map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> proximosPorKm(Long vehiculoId, int umbralKm) {
+        Vehiculo v = vehiculoRepo.findById(vehiculoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
+        long km = v.getKmActual() == null ? 0 : v.getKmActual();
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .filter(p -> p.getProximoKm() != null)
+                .filter(p -> {
+                    int faltan = p.getProximoKm() - (int) km;
+                    return faltan > 0 && faltan <= umbralKm;
+                })
+                .map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> vencidosPorKm(Long vehiculoId) {
+        Vehiculo v = vehiculoRepo.findById(vehiculoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
+        long km = v.getKmActual() == null ? 0 : v.getKmActual();
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .filter(p -> p.getProximoKm() != null && p.getProximoKm() <= km)
+                .map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> proximosPorFecha(Long vehiculoId, int umbralDias) {
+        LocalDate hoy = LocalDate.now(); LocalDate tope = hoy.plusDays(umbralDias);
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .filter(p -> p.getProximaFecha() != null)
+                .filter(p -> !p.getProximaFecha().isBefore(hoy) && !p.getProximaFecha().isAfter(tope))
+                .map(this::entityToDTO).toList();
+    }
+
+    @Override
+    public List<PlanDTO> vencidosPorFecha(Long vehiculoId) {
+        LocalDate hoy = LocalDate.now();
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .filter(p -> p.getProximaFecha() != null && p.getProximaFecha().isBefore(hoy))
+                .map(this::entityToDTO).toList();
+    }
+
+    // ---- mappers ----
+    private PlanMantenimiento dtoToEntity(PlanDTO dto, PlanMantenimiento e, Vehiculo v) {
+        e.setVehiculo(v);
+        if (dto.getNombre() != null) e.setNombre(dto.getNombre());
+        if (dto.getFrecuenciaKm() != null) e.setFrecuenciaKm(dto.getFrecuenciaKm());
+        if (dto.getFrecuenciaDias() != null) e.setFrecuenciaDias(dto.getFrecuenciaDias());
+        if (dto.getActivo() != null) e.setActivo(dto.getActivo());
+        if (dto.getProximoKm() != null) e.setProximoKm(dto.getProximoKm());
+        if (dto.getProximaFecha() != null) e.setProximaFecha(dto.getProximaFecha());
+        return e;
+    }
+
+    private PlanDTO entityToDTO(PlanMantenimiento e) {
+        return PlanDTO.builder()
+                .id(e.getId())
+                .vehiculoId(e.getVehiculo().getId())
+                .vehiculoPlaca(e.getVehiculo().getPlaca()) // quita si tu PlanDTO no lo tiene
+                .nombre(e.getNombre())
+                .frecuenciaKm(e.getFrecuenciaKm())
+                .frecuenciaDias(e.getFrecuenciaDias())
+                .activo(e.getActivo())
+                .proximoKm(e.getProximoKm())
+                .proximaFecha(e.getProximaFecha())
+                .build();
+    }
+}

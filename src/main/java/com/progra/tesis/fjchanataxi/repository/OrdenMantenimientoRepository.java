@@ -38,6 +38,20 @@ public interface OrdenMantenimientoRepository extends JpaRepository<OrdenManteni
      */
     List<OrdenMantenimiento> findByVehiculoIdOrderByFechaAperturaDesc(Long vehiculoId);
 
+    List<OrdenMantenimiento> findByPlanIdOrderByFechaAperturaDesc(Long planId);
+
+    List<OrdenMantenimiento> findByEstadoOrderByFechaAperturaDesc(EstadoOrden estado);
+
+    List<OrdenMantenimiento> findByTipoOrderByFechaAperturaDesc(com.progra.tesis.fjchanataxi.enums.TipoOrden tipo);
+
+    List<OrdenMantenimiento> findByResponsableIdOrderByFechaAperturaDesc(Long responsableId);
+
+    List<OrdenMantenimiento> findByResponsableIdAndEstadoOrderByFechaAperturaDesc(Long responsableId, EstadoOrden estado);
+
+    List<OrdenMantenimiento> findByFechaAperturaBetweenOrderByFechaAperturaDesc(LocalDateTime desde, LocalDateTime hasta);
+
+    List<OrdenMantenimiento> findByEstadoAndFechaAperturaBetweenOrderByFechaAperturaDesc(EstadoOrden estado, LocalDateTime desde, LocalDateTime hasta);
+
     /**
      * Lista órdenes de un vehículo filtradas por varios estados.
      * @param vehiculoId id del vehículo

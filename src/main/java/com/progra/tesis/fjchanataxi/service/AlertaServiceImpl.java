@@ -57,7 +57,9 @@ public class AlertaServiceImpl implements AlertaService {
     public AlertaDTO cambiarEstado(Long id, AlertaDTO dto) {
         Alerta a = alertaRepo.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Alerta no encontrada"));
-        a.setEstado(dto.getNuevoEstado());
+        if (dto.getEstado() != null) {
+            a.setEstado(dto.getEstado());
+        }
         if (dto.getOrdenAtendidaId() != null) {
             OrdenMantenimiento om = ordenRepo.findById(dto.getOrdenAtendidaId())
                     .orElseThrow(() -> new RecursoNoEncontradoException("Orden no existe"));

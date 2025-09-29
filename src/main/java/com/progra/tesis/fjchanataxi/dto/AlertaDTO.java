@@ -19,9 +19,11 @@ public class AlertaDTO {
 
     /** FK al vehículo (obligatoria a nivel de negocio). */
     private Long vehiculoId;
+    private String vehiculoPlaca;
 
     /** FK al plan (opcional: solo si es preventiva por plan). */
     private Long planId;
+    private String planNombre;
 
     /** Tipo de alerta: KILOMETRAJE, FECHA o CORRECTIVO. */
     private TipoAlerta tipo;

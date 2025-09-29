@@ -8,6 +8,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -27,6 +29,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
      * Uso típico: login/autenticación.
      */
     Optional<Usuario> findByEmail(String email);
+    Optional<Usuario> findByEmailIgnoreCase(String email);
 
     /**
      * Verifica si ya existe un usuario con el correo indicado.
@@ -63,6 +66,18 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
      * @return lista de usuarios
      */
     List<Usuario> findByRol(Rol rol);
+
+    List<Usuario> findByNombreContainingIgnoreCase(String nombre);
+
+    List<Usuario> findByApellidoContainingIgnoreCase(String apellido);
+
+    List<Usuario> findByNombreContainingIgnoreCaseAndApellidoContainingIgnoreCase(String nombre, String apellido);
+
+    @Query("select u from Usuario u where lower(u.nombre) like lower(concat('%', :token, '%')) " +
+            "or lower(u.apellido) like lower(concat('%', :token, '%')) " +
+            "or lower(u.email) like lower(concat('%', :token, '%')) " +
+            "or lower(u.cedula) like lower(concat('%', :token, '%'))")
+    List<Usuario> searchNombreApellidoEmailCedula(@Param("token") String token);
 
     /**
      * Búsqueda paginada por nombre, apellido o email (contiene, case-insensitive).

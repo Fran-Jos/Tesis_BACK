@@ -31,6 +31,10 @@ public interface PlanMantenimientoRepository extends JpaRepository<PlanMantenimi
      */
     List<PlanMantenimiento> findByActivoTrue();
 
+    List<PlanMantenimiento> findByVehiculoId(Long vehiculoId);
+
+    List<PlanMantenimiento> findByNombreContainingIgnoreCase(String nombre);
+
     /**
      * Busca un plan por id perteneciente a un vehículo específico.
      * @param id id del plan

@@ -11,6 +11,7 @@ import java.time.LocalDate;
 public class PlanDTO {
     private Long id;
     private Long vehiculoId;     // FK al vehículo
+    private String vehiculoPlaca;
     private String nombre;
     private Integer frecuenciaKm;
     private Integer frecuenciaDias;

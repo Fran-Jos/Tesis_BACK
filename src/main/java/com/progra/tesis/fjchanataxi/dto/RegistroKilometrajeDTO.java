@@ -11,7 +11,9 @@ import java.time.LocalDateTime;
 public class RegistroKilometrajeDTO {
     private Long id;
     private Long vehiculoId;         // FK
+    private String vehiculoPlaca;
     private Long usuarioId;          // opcional: puede venir del token
+    private String usuarioNombre;
     private LocalDateTime fecha;
     private Long odometro;
 }

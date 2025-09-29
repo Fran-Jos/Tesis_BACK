@@ -28,6 +28,16 @@ public interface AlertaRepository extends JpaRepository<Alerta, Long> {
      */
     List<Alerta> findByVehiculoIdAndEstadoOrderByFechaProgramadaAsc(Long vehiculoId, EstadoAlerta estado);
 
+    List<Alerta> findByVehiculoIdOrderByFechaProgramadaAsc(Long vehiculoId);
+
+    List<Alerta> findByPlanIdOrderByFechaProgramadaAsc(Long planId);
+
+    List<Alerta> findByEstadoOrderByFechaProgramadaAsc(EstadoAlerta estado);
+
+    List<Alerta> findByTipoOrderByFechaProgramadaAsc(TipoAlerta tipo);
+
+    List<Alerta> findByClasificacionOrderByFechaProgramadaAsc(ClasificacionAlerta clasificacion);
+
     /**
      * Verifica si ya existe una alerta con mismo vehículo, plan, tipo y estado.
      * @param vehiculoId id del vehículo
@@ -71,6 +81,16 @@ public interface AlertaRepository extends JpaRepository<Alerta, Long> {
      * Uso: job diario para FECHA (crear/actualizar vencidas).
      */
     List<Alerta> findByEstadoAndFechaProgramadaLessThanEqual(EstadoAlerta estado, LocalDate fecha);
+
+    List<Alerta> findByEstadoAndFechaProgramadaBeforeOrderByFechaProgramadaAsc(EstadoAlerta estado, LocalDate fecha);
+
+    List<Alerta> findByEstadoAndFechaProgramadaBetweenOrderByFechaProgramadaAsc(EstadoAlerta estado, LocalDate desde, LocalDate hasta);
+
+    List<Alerta> findByFechaProgramadaBetweenOrderByFechaProgramadaAsc(LocalDate desde, LocalDate hasta);
+
+    List<Alerta> findByVehiculoIdAndFechaProgramadaBetweenOrderByFechaProgramadaAsc(Long vehiculoId, LocalDate desde, LocalDate hasta);
+
+    List<Alerta> findByVehiculoIdAndEstadoAndFechaProgramadaBetweenOrderByFechaProgramadaAsc(Long vehiculoId, EstadoAlerta estado, LocalDate desde, LocalDate hasta);
 
     /**
      * Lista alertas que ya fueron atendidas por una orden específica.

@@ -1,11 +1,15 @@
 package com.progra.tesis.fjchanataxi.service;
 
 import com.progra.tesis.fjchanataxi.dto.UsuarioDTO;
-
+import com.progra.tesis.fjchanataxi.dto.UsuarioRespuestaDTO;
+import com.progra.tesis.fjchanataxi.enums.EstadoUsuario;
+import com.progra.tesis.fjchanataxi.enums.Rol;
 import com.progra.tesis.fjchanataxi.model.Usuario;
 import com.progra.tesis.fjchanataxi.repository.UsuarioRepository;
-
+import com.progra.tesis.fjchanataxi.service.exception.ReglaNegocioException;
+import com.progra.tesis.fjchanataxi.service.exception.RecursoNoEncontradoException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
@@ -17,10 +21,17 @@ import java.util.List;
 public class UsuarioServiceImpl implements UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
     /** Crea un usuario validando unicidad de email y cédula. */
     @Override
-    public UsuarioDTO crear(UsuarioDTO dto) {
+    public UsuarioRespuestaDTO crear(UsuarioDTO dto) {
+        if (dto.getEmail() == null || dto.getEmail().isBlank()) {
+            throw new ReglaNegocioException("El email es obligatorio");
+        }
+        if (dto.getPassword() == null || dto.getPassword().isBlank()) {
+            throw new ReglaNegocioException("La contraseña es obligatoria");
+        }
         if (dto.getEmail() != null && usuarioRepository.existsByEmail(dto.getEmail()))
             throw new ReglaNegocioException("Ya existe un usuario con ese email");
         if (dto.getCedula() != null && usuarioRepository.existsByCedula(dto.getCedula()))
@@ -32,7 +43,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     /** Actualiza parcialmente un usuario. Controla colisiones de email/cédula. */
     @Override
-    public UsuarioDTO actualizar(Long id, UsuarioDTO dto) {
+    public UsuarioRespuestaDTO actualizar(Long id, UsuarioDTO dto) {
         Usuario e = usuarioRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
 
@@ -58,20 +69,20 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     /** Obtiene detalle por id. */
     @Override
-    public UsuarioDTO obtener(Long id) {
+    public UsuarioRespuestaDTO obtener(Long id) {
         return usuarioRepository.findById(id).map(this::entityToDTO)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
     }
 
     /** Lista todos los usuarios. */
     @Override
-    public List<UsuarioDTO> listar() {
+    public List<UsuarioRespuestaDTO> listar() {
         return usuarioRepository.findAll().stream().map(this::entityToDTO).toList();
     }
 
     /** Busca por cédula (exacta). */
     @Override
-    public UsuarioDTO buscarPorCedula(String cedula) {
+    public UsuarioRespuestaDTO buscarPorCedula(String cedula) {
         String c = limpiar(cedula);
         if (c.isBlank()) throw new ReglaNegocioException("La cédula es obligatoria");
         return usuarioRepository.findByCedula(c).map(this::entityToDTO)
@@ -80,7 +91,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     /** Busca por email (exacto, case-insensitive). */
     @Override
-    public UsuarioDTO buscarPorEmail(String email) {
+    public UsuarioRespuestaDTO buscarPorEmail(String email) {
         String e = limpiar(email).toLowerCase();
         if (e.isBlank()) throw new ReglaNegocioException("El email es obligatorio");
         return usuarioRepository.findByEmailIgnoreCase(e).map(this::entityToDTO)
@@ -89,21 +100,21 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     /** Busca por nombre (like, sin acentos). */
     @Override
-    public List<UsuarioDTO> buscarPorNombre(String nombre) {
+    public List<UsuarioRespuestaDTO> buscarPorNombre(String nombre) {
         String n = normalizarLike(nombre); validarMinimo(n, 2, "El nombre debe tener al menos 2 caracteres");
         return usuarioRepository.findByNombreContainingIgnoreCase(n).stream().map(this::entityToDTO).toList();
     }
 
     /** Busca por apellido (like). */
     @Override
-    public List<UsuarioDTO> buscarPorApellido(String apellido) {
+    public List<UsuarioRespuestaDTO> buscarPorApellido(String apellido) {
         String a = normalizarLike(apellido); validarMinimo(a, 2, "El apellido debe tener al menos 2 caracteres");
         return usuarioRepository.findByApellidoContainingIgnoreCase(a).stream().map(this::entityToDTO).toList();
     }
 
     /** Busca por nombre y apellido (like ambos). */
     @Override
-    public List<UsuarioDTO> buscarPorNombreYApellido(String nombre, String apellido) {
+    public List<UsuarioRespuestaDTO> buscarPorNombreYApellido(String nombre, String apellido) {
         String n = normalizarLike(nombre), a = normalizarLike(apellido);
         if (n.isBlank() && a.isBlank()) throw new ReglaNegocioException("Debe especificar nombre y/o apellido");
         if (n.isBlank()) return buscarPorApellido(a);
@@ -116,21 +127,21 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     /** Lista por rol. */
     @Override
-    public List<UsuarioDTO> buscarPorRol(com.progra.tesis.fjchanataxi.enums.Rol rol) {
+    public List<UsuarioRespuestaDTO> buscarPorRol(Rol rol) {
         if (rol == null) throw new ReglaNegocioException("El rol es obligatorio");
         return usuarioRepository.findByRol(rol).stream().map(this::entityToDTO).toList();
     }
 
     /** Lista por estado. */
     @Override
-    public List<UsuarioDTO> buscarPorEstado(com.progra.tesis.fjchanataxi.enums.EstadoUsuario estado) {
+    public List<UsuarioRespuestaDTO> buscarPorEstado(EstadoUsuario estado) {
         if (estado == null) throw new ReglaNegocioException("El estado es obligatorio");
         return usuarioRepository.findByEstado(estado).stream().map(this::entityToDTO).toList();
     }
 
     /** Búsqueda libre (nombre, apellido, email, cédula). Tokeniza y quita duplicados. */
     @Override
-    public List<UsuarioDTO> buscarTextoLibre(String q) {
+    public List<UsuarioRespuestaDTO> buscarTextoLibre(String q) {
         String s = normalizarLike(q); validarMinimo(s, 2, "Mínimo 2 caracteres");
         String[] tokens = s.split("\\s+");
         var acum = new ArrayList<Usuario>();
@@ -149,9 +160,17 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (dto.getCedula() != null) e.setCedula(limpiar(dto.getCedula()));
         if (dto.getNumeroCelular() != null) e.setNumeroCelular(dto.getNumeroCelular());
         if (dto.getEmail() != null) e.setEmail(limpiar(dto.getEmail()).toLowerCase());
-        if (dto.getPassword() != null) e.setPassword(dto.getPassword());
-        if (dto.getRol() != null) e.setRol(dto.getRol());
-        if (dto.getEstado() != null) e.setEstado(dto.getEstado());
+        if (dto.getPassword() != null) e.setPassword(passwordEncoder.encode(dto.getPassword()));
+        if (dto.getRol() != null) {
+            e.setRol(dto.getRol());
+        } else if (e.getRol() == null) {
+            e.setRol(Rol.OPERADOR);
+        }
+        if (dto.getEstado() != null) {
+            e.setEstado(dto.getEstado());
+        } else if (e.getEstado() == null) {
+            e.setEstado(EstadoUsuario.ACTIVO);
+        }
         return e;
     }
 

@@ -3,6 +3,7 @@ package com.progra.tesis.fjchanataxi.service;
 import com.progra.tesis.fjchanataxi.dto.*;
 import com.progra.tesis.fjchanataxi.enums.EstadoAlerta;
 import com.progra.tesis.fjchanataxi.enums.EstadoOrden;
+import com.progra.tesis.fjchanataxi.enums.EstadoTarea;
 import com.progra.tesis.fjchanataxi.enums.TipoAlerta;
 import com.progra.tesis.fjchanataxi.enums.TipoOrden;
 import com.progra.tesis.fjchanataxi.model.*;
@@ -35,9 +36,15 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
     /** Crea una OM y opcionalmente añade tareas. Recalcula totales. */
     @Override
     public OrdenDTO crear(OrdenDTO dto) {
-        if (dto.getCodigo() != null && ordenRepo.findByCodigo(dto.getCodigo()).isPresent())
+        if (dto.getCodigo() == null || dto.getCodigo().isBlank()) {
+            throw new ReglaNegocioException("El código es obligatorio");
+        }
+        if (ordenRepo.findByCodigo(dto.getCodigo().trim()).isPresent())
             throw new ReglaNegocioException("Código de orden ya existe");
 
+        if (dto.getVehiculoId() == null) {
+            throw new ReglaNegocioException("El vehículo es obligatorio");
+        }
         Vehiculo vehiculo = vehiculoRepo.findById(dto.getVehiculoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         PlanMantenimiento plan = (dto.getPlanId() != null)
@@ -51,22 +58,22 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
                 : null;
 
         OrdenMantenimiento om = new OrdenMantenimiento();
-        om.setCodigo(dto.getCodigo());
-        om.setTipo(dto.getTipo());
+        om.setCodigo(dto.getCodigo().trim());
+        om.setTipo(dto.getTipo() != null ? dto.getTipo() : TipoOrden.CORRECTIVO);
         om.setEstado(dto.getEstado() != null ? dto.getEstado() : EstadoOrden.ABIERTA);
         om.setVehiculo(vehiculo);
         om.setPlan(plan);
         om.setCreadoPor(creadoPor);
         om.setResponsable(responsable);
-        om.setFechaApertura(dto.getFechaApertura());
+        om.setFechaApertura(dto.getFechaApertura() != null ? dto.getFechaApertura() : LocalDateTime.now());
         om.setFechaCierre(dto.getFechaCierre());
 
-        om.setTotalManoObra(nvl(dto.getTotalManoObra()));
-        om.setTotalRepuestos(nvl(dto.getTotalRepuestos()));
-        om.setSubtotal(nvl(dto.getSubtotal()));
+        om.setTotalManoObra(BigDecimal.ZERO);
+        om.setTotalRepuestos(BigDecimal.ZERO);
+        om.setSubtotal(BigDecimal.ZERO);
         om.setIvaPorc(dto.getIvaPorc() != null ? dto.getIvaPorc() : IVA_DEFAULT);
-        om.setIvaValor(nvl(dto.getIvaValor()));
-        om.setTotal(nvl(dto.getTotal()));
+        om.setIvaValor(BigDecimal.ZERO);
+        om.setTotal(BigDecimal.ZERO);
         om = ordenRepo.save(om);
 
         if (dto.getTareas() != null) {
@@ -98,7 +105,7 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
     /** Agrega una tarea a la OM y recalcula totales. */
     @Override
     public TareaDTO agregarTarea(Long ordenId, TareaDTO dto) {
-        OrdenMantenimiento om = ordenRepo.findById(odrenIdSafe(ordenId))
+        OrdenMantenimiento om = ordenRepo.findById(ordenId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Orden no encontrada"));
         Tarea t = agregarTareaInterno(om, dto);
         recalcularTotales(om); ordenRepo.save(om);
@@ -131,7 +138,7 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
             throw new ReglaNegocioException("La orden ya está cerrada");
 
         recalcularTotales(om);
-        om.setFechaCierre(dto.getFechaCierre());
+        om.setFechaCierre(dto.getFechaCierre() != null ? dto.getFechaCierre() : LocalDateTime.now());
         om.setEstado(EstadoOrden.CERRADA);
         ordenRepo.save(om);
 
@@ -196,19 +203,27 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
     @Override
     public OrdenDTO resumenTotalesPorRango(LocalDateTime desde, LocalDateTime hasta, EstadoOrden estado) {
         var lista = listarPorRangoApertura(desde, hasta, estado);
-        var manoObra = lista.stream().map(OrdenDTO::getTotalManoObra).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        var repuestos = lista.stream().map(OrdenDTO::getTotalRepuestos).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        var subtotal = lista.stream().map(OrdenDTO::getSubtotal).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        var iva = lista.stream().map(OrdenDTO::getIvaValor).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        var total = lista.stream().map(OrdenDTO::getTotal).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        var manoObra = lista.stream().map(OrdenDTO::getTotalManoObra).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var repuestos = lista.stream().map(OrdenDTO::getTotalRepuestos).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var subtotal = lista.stream().map(OrdenDTO::getSubtotal).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var iva = lista.stream().map(OrdenDTO::getIvaValor).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var total = lista.stream().map(OrdenDTO::getTotal).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         return OrdenDTO.builder()
-                .cantidad(lista.size()).totalManoObra(manoObra).totalRepuestos(repuestos)
-                .subtotal(subtotal).iva(iva).total(total).build();
+                .cantidad(lista.size())
+                .totalManoObra(manoObra)
+                .totalRepuestos(repuestos)
+                .subtotal(subtotal)
+                .ivaValor(iva)
+                .total(total)
+                .build();
     }
 
     // ---- helpers internos ----
-    private Long odrenIdSafe(Long ordenId) { return ordenId; } // Placeholder para validaciones adicionales si quieres.
-
     private Tarea agregarTareaInterno(OrdenMantenimiento om, TareaDTO dto) {
         Tarea t = new Tarea();
         t.setOrden(om);
@@ -217,7 +232,7 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
                     .orElseThrow(() -> new RecursoNoEncontradoException("Técnico no existe"));
             t.setAsignadoA(tecnico);
         }
-        t.setEstado(dto.getEstado());
+        t.setEstado(dto.getEstado() != null ? dto.getEstado() : EstadoTarea.PENDIENTE);
         t.setDescripcion(dto.getDescripcion());
         t.setHoras(dto.getHoras());
         t.setCostoManoObra(dto.getCostoManoObra());
@@ -239,13 +254,13 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
     }
 
     private void recalcularTotales(OrdenMantenimiento om) {
-        java.math.BigDecimal manoObra = ordenRepo.getSumaManoObra(om.getId());
-        java.math.BigDecimal repuestos = ordenRepo.getSumaRepuestos(om.getId());
-        java.math.BigDecimal subtotal = manoObra.add(repuestos);
+        BigDecimal manoObra = nvl(ordenRepo.getSumaManoObra(om.getId()));
+        BigDecimal repuestos = nvl(ordenRepo.getSumaRepuestos(om.getId()));
+        BigDecimal subtotal = manoObra.add(repuestos);
 
-        java.math.BigDecimal ivaPorc = (om.getIvaPorc() == null || om.getIvaPorc().compareTo(java.math.BigDecimal.ZERO) == 0)
+        BigDecimal ivaPorc = (om.getIvaPorc() == null || om.getIvaPorc().compareTo(BigDecimal.ZERO) == 0)
                 ? IVA_DEFAULT : om.getIvaPorc();
-        java.math.BigDecimal ivaValor = subtotal.multiply(ivaPorc).divide(new java.math.BigDecimal("100"));
+        BigDecimal ivaValor = subtotal.multiply(ivaPorc).divide(new BigDecimal("100"));
 
         om.setTotalManoObra(manoObra);
         om.setTotalRepuestos(repuestos);
@@ -269,7 +284,7 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
         if (mod) planRepo.save(p);
     }
 
-    private java.math.BigDecimal nvl(java.math.BigDecimal v) { return v != null ? v : java.math.BigDecimal.ZERO; }
+    private BigDecimal nvl(BigDecimal v) { return v != null ? v : BigDecimal.ZERO; }
 
     private OrdenDTO entityToDTO(OrdenMantenimiento e) {
         return OrdenDTO.builder()

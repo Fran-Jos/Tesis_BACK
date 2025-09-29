@@ -5,6 +5,7 @@ import com.progra.tesis.fjchanataxi.model.PlanMantenimiento;
 import com.progra.tesis.fjchanataxi.model.Vehiculo;
 import com.progra.tesis.fjchanataxi.repository.PlanMantenimientoRepository;
 import com.progra.tesis.fjchanataxi.repository.VehiculoRepository;
+import com.progra.tesis.fjchanataxi.service.exception.ReglaNegocioException;
 import com.progra.tesis.fjchanataxi.service.exception.RecursoNoEncontradoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,9 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
     /** Crea un plan para un vehículo. */
     @Override
     public PlanDTO crear(PlanDTO dto) {
+        if (dto.getVehiculoId() == null) {
+            throw new ReglaNegocioException("El vehículo es obligatorio");
+        }
         Vehiculo v = vehiculoRepo.findById(dto.getVehiculoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         PlanMantenimiento p = dtoToEntity(dto, new PlanMantenimiento(), v);
@@ -126,7 +130,11 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
         if (dto.getNombre() != null) e.setNombre(dto.getNombre());
         if (dto.getFrecuenciaKm() != null) e.setFrecuenciaKm(dto.getFrecuenciaKm());
         if (dto.getFrecuenciaDias() != null) e.setFrecuenciaDias(dto.getFrecuenciaDias());
-        if (dto.getActivo() != null) e.setActivo(dto.getActivo());
+        if (dto.getActivo() != null) {
+            e.setActivo(dto.getActivo());
+        } else if (e.getActivo() == null) {
+            e.setActivo(Boolean.TRUE);
+        }
         if (dto.getProximoKm() != null) e.setProximoKm(dto.getProximoKm());
         if (dto.getProximaFecha() != null) e.setProximaFecha(dto.getProximaFecha());
         return e;
@@ -136,7 +144,7 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
         return PlanDTO.builder()
                 .id(e.getId())
                 .vehiculoId(e.getVehiculo().getId())
-                .vehiculoPlaca(e.getVehiculo().getPlaca()) // quita si tu PlanDTO no lo tiene
+                .vehiculoPlaca(e.getVehiculo().getPlaca())
                 .nombre(e.getNombre())
                 .frecuenciaKm(e.getFrecuenciaKm())
                 .frecuenciaDias(e.getFrecuenciaDias())

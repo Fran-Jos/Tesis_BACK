@@ -1,12 +1,20 @@
 package com.progra.tesis.fjchanataxi.service;
 
 import com.progra.tesis.fjchanataxi.dto.RegistroKilometrajeDTO;
-
 import com.progra.tesis.fjchanataxi.enums.ClasificacionAlerta;
 import com.progra.tesis.fjchanataxi.enums.EstadoAlerta;
 import com.progra.tesis.fjchanataxi.enums.TipoAlerta;
-import com.progra.tesis.fjchanataxi.model.*;
-import com.progra.tesis.fjchanataxi.repository.*;
+import com.progra.tesis.fjchanataxi.model.Alerta;
+import com.progra.tesis.fjchanataxi.model.PlanMantenimiento;
+import com.progra.tesis.fjchanataxi.model.RegistroKilometraje;
+import com.progra.tesis.fjchanataxi.model.Usuario;
+import com.progra.tesis.fjchanataxi.model.Vehiculo;
+import com.progra.tesis.fjchanataxi.repository.AlertaRepository;
+import com.progra.tesis.fjchanataxi.repository.PlanMantenimientoRepository;
+import com.progra.tesis.fjchanataxi.repository.RegistroKilometrajeRepository;
+import com.progra.tesis.fjchanataxi.repository.UsuarioRepository;
+import com.progra.tesis.fjchanataxi.repository.VehiculoRepository;
+import com.progra.tesis.fjchanataxi.service.exception.ReglaNegocioException;
 import com.progra.tesis.fjchanataxi.service.exception.RecursoNoEncontradoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +38,12 @@ public class RegistroKilometrajeServiceImpl implements RegistroKilometrajeServic
     /** Inserta un registro de km, actualiza km del vehículo y genera/actualiza alertas por KM. */
     @Override
     public RegistroKilometrajeDTO crear(RegistroKilometrajeDTO dto) {
+        if (dto.getVehiculoId() == null) {
+            throw new ReglaNegocioException("El vehículo es obligatorio");
+        }
+        if (dto.getOdometro() == null) {
+            throw new ReglaNegocioException("El odómetro es obligatorio");
+        }
         Vehiculo vehiculo = vehiculoRepo.findById(dto.getVehiculoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         Usuario usuario = (dto.getUsuarioId() != null)
@@ -40,7 +54,7 @@ public class RegistroKilometrajeServiceImpl implements RegistroKilometrajeServic
         RegistroKilometraje reg = new RegistroKilometraje();
         reg.setVehiculo(vehiculo);
         reg.setUsuario(usuario);
-        reg.setFecha(dto.getFecha());
+        reg.setFecha(dto.getFecha() != null ? dto.getFecha() : LocalDateTime.now());
         reg.setOdometro(dto.getOdometro());
         reg = regRepo.save(reg);
 
@@ -96,30 +110,43 @@ public class RegistroKilometrajeServiceImpl implements RegistroKilometrajeServic
     private void upsertAlertaKm(Vehiculo vehiculo, PlanMantenimiento plan, ClasificacionAlerta clasif) {
         var existentes = alertaRepo.findByVehiculoIdAndPlanIdAndTipoAndClasificacionAndEstado(
                 vehiculo.getId(), plan.getId(), TipoAlerta.KILOMETRAJE, clasif, EstadoAlerta.PENDIENTE);
-        if (!existentes.isEmpty()) return;
-
-        if (clasif == ClasificacionAlerta.VENCIDA) {
-            alertaRepo.findFirstByVehiculoIdAndPlanIdAndTipoAndEstadoOrderByFechaProgramadaDesc(
-                    vehiculo.getId(), plan.getId(), TipoAlerta.KILOMETRAJE, EstadoAlerta.PENDIENTE
-            ).ifPresent(a -> {
-                a.setClasificacion(ClasificacionAlerta.VENCIDA);
-                a.setMensaje("Plan " + plan.getNombre() + " vencido por kilometraje");
-                a.setFechaProgramada(LocalDate.now());
-                alertaRepo.save(a);
-            });
+        if (!existentes.isEmpty()) {
+            Alerta alerta = existentes.getFirst();
+            alerta.setMensaje(buildMensaje(plan, clasif));
+            alerta.setFechaProgramada(LocalDate.now());
+            alertaRepo.save(alerta);
             return;
         }
 
-        AlertaServiceImpl a = AlertaServiceImpl.builder()
+        if (clasif == ClasificacionAlerta.VENCIDA) {
+            var previa = alertaRepo.findFirstByVehiculoIdAndPlanIdAndTipoAndEstadoOrderByFechaProgramadaDesc(
+                    vehiculo.getId(), plan.getId(), TipoAlerta.KILOMETRAJE, EstadoAlerta.PENDIENTE);
+            if (previa.isPresent()) {
+                Alerta alerta = previa.get();
+                alerta.setClasificacion(ClasificacionAlerta.VENCIDA);
+                alerta.setMensaje(buildMensaje(plan, clasif));
+                alerta.setFechaProgramada(LocalDate.now());
+                alertaRepo.save(alerta);
+                return;
+            }
+        }
+
+        Alerta nueva = Alerta.builder()
                 .vehiculo(vehiculo)
                 .plan(plan)
                 .tipo(TipoAlerta.KILOMETRAJE)
-                .clasificacion(ClasificacionAlerta.PROXIMA)
-                .mensaje("Plan " + plan.getNombre() + " próximo por kilometraje")
+                .clasificacion(clasif)
+                .mensaje(buildMensaje(plan, clasif))
                 .fechaProgramada(LocalDate.now())
                 .estado(EstadoAlerta.PENDIENTE)
                 .build();
-        alertaRepo.save(a);
+        alertaRepo.save(nueva);
+    }
+
+    private String buildMensaje(PlanMantenimiento plan, ClasificacionAlerta clasif) {
+        return "Plan " + plan.getNombre() +
+                (clasif == ClasificacionAlerta.VENCIDA ? " vencido" : " próximo") +
+                " por kilometraje";
     }
 
     // ---- mapper ----

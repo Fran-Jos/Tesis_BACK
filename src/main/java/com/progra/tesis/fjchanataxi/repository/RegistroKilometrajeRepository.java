@@ -23,6 +23,8 @@ public interface RegistroKilometrajeRepository extends JpaRepository<RegistroKil
      */
     List<RegistroKilometraje> findByVehiculoIdOrderByFechaDesc(Long vehiculoId);
 
+    List<RegistroKilometraje> findByUsuarioIdOrderByFechaDesc(Long usuarioId);
+
     /**
      * Obtiene el último registro (más reciente) de un vehículo.
      * @param vehiculoId id del vehículo
@@ -30,6 +32,7 @@ public interface RegistroKilometrajeRepository extends JpaRepository<RegistroKil
      * Uso típico: calcular próximos hitos del plan.
      */
     Optional<RegistroKilometraje> findTopByVehiculoIdOrderByFechaDesc(Long vehiculoId);
+    Optional<RegistroKilometraje> findFirstByVehiculoIdOrderByFechaDesc(Long vehiculoId);
 
     /**
      * Verifica si ya existe un registro para el vehículo en la fecha/hora exacta.
@@ -49,6 +52,9 @@ public interface RegistroKilometrajeRepository extends JpaRepository<RegistroKil
      * Uso: reportes de consumo/uso por periodo.
      */
     List<RegistroKilometraje> findByVehiculoIdAndFechaBetweenOrderByFechaAsc(
+            Long vehiculoId, LocalDateTime inicio, LocalDateTime fin);
+
+    List<RegistroKilometraje> findByVehiculoIdAndFechaBetweenOrderByFechaDesc(
             Long vehiculoId, LocalDateTime inicio, LocalDateTime fin);
 
     /**

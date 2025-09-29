@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Builder
 public class RepuestoUsadoDTO {
+    private Long id;
     private Long tareaId;               // FK (cuando se usa standalone)
     private String descripcion;
     private BigDecimal cantidad;

@@ -14,6 +14,7 @@ public class TareaDTO {
     private Long id;
     private Long ordenId;               // FK (cuando se usa standalone)
     private Long asignadoAId;           // opcional
+    private String asignadoANombre;
     private EstadoTarea estado;         // PENDIENTE | OK | NOK
     private String descripcion;
     private Double horas;               // opcional

@@ -411,7 +411,7 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
 
             document.close();
             return baos.toByteArray();
-        } catch (DocumentException e) {
+        } catch (DocumentException | java.io.IOException e) {
             throw new ReglaNegocioException("No fue posible generar el PDF del reporte: " + e.getMessage());
         }
     }

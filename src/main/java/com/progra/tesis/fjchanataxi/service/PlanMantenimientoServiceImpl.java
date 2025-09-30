@@ -1,7 +1,13 @@
 package com.progra.tesis.fjchanataxi.service;
 
 import com.progra.tesis.fjchanataxi.dto.PlanDTO;
+
 import com.progra.tesis.fjchanataxi.model.PlanMantenimiento;
+import com.progra.tesis.fjchanataxi.enums.ClasificacionAlerta;
+import com.progra.tesis.fjchanataxi.enums.EstadoAlerta;
+import com.progra.tesis.fjchanataxi.enums.TipoAlerta;
+import com.progra.tesis.fjchanataxi.model.Alerta;
+import com.progra.tesis.fjchanataxi.repository.AlertaRepository;
 import com.progra.tesis.fjchanataxi.model.Vehiculo;
 import com.progra.tesis.fjchanataxi.repository.PlanMantenimientoRepository;
 import com.progra.tesis.fjchanataxi.repository.VehiculoRepository;
@@ -11,14 +17,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /** Lógica de negocio para Planes de Mantenimiento. */
 @Service @RequiredArgsConstructor
 public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
 
+    private static final int UMBRAL_PROXIMA_FECHA = 5;
+
     private final PlanMantenimientoRepository planRepo;
     private final VehiculoRepository vehiculoRepo;
+    private final AlertaRepository alertaRepo;
 
     /** Crea un plan para un vehículo. */
     @Override
@@ -29,7 +39,9 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
         Vehiculo v = vehiculoRepo.findById(dto.getVehiculoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         PlanMantenimiento p = dtoToEntity(dto, new PlanMantenimiento(), v);
-        return entityToDTO(planRepo.save(p));
+        PlanMantenimiento guardado = planRepo.save(p);
+        sincronizarAlertaFecha(guardado);
+        return entityToDTO(guardado);
     }
 
     /** Actualiza parcialmente un plan (permite cambiar de vehículo). */
@@ -42,7 +54,9 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"))
                 : p.getVehiculo();
         p = dtoToEntity(dto, p, v);
-        return entityToDTO(planRepo.save(p));
+        PlanMantenimiento actualizado = planRepo.save(p);
+        sincronizarAlertaFecha(actualizado);
+        return entityToDTO(actualizado);
     }
 
     /** Elimina un plan por id. */
@@ -63,18 +77,27 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
     /** Lista planes activos por vehículo. */
     @Override
     public List<PlanDTO> listarActivosPorVehiculo(Long vehiculoId) {
-        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream().map(this::entityToDTO).toList();
+        return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .peek(this::sincronizarAlertaFecha)
+                .map(this::entityToDTO)
+                .toList();
     }
 
     // ---- Búsquedas / soporte a alertas ----
     @Override
     public List<PlanDTO> listarPorVehiculo(Long vehiculoId) {
-        return planRepo.findByVehiculoId(vehiculoId).stream().map(this::entityToDTO).toList();
+        return planRepo.findByVehiculoId(vehiculoId).stream()
+                .peek(this::sincronizarAlertaFecha)
+                .map(this::entityToDTO)
+                .toList();
     }
 
     @Override
     public List<PlanDTO> listarActivos() {
-        return planRepo.findByActivoTrue().stream().map(this::entityToDTO).toList();
+        return planRepo.findByActivoTrue().stream()
+                .peek(this::sincronizarAlertaFecha)
+                .map(this::entityToDTO)
+                .toList();
     }
 
     @Override
@@ -89,6 +112,7 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         long km = v.getKmActual() == null ? 0 : v.getKmActual();
         return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .peek(this::sincronizarAlertaFecha)
                 .filter(p -> p.getProximoKm() != null)
                 .filter(p -> {
                     int faltan = p.getProximoKm() - (int) km;
@@ -103,6 +127,7 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Vehículo no existe"));
         long km = v.getKmActual() == null ? 0 : v.getKmActual();
         return planRepo.findByVehiculoIdAndActivoTrue(vehiculoId).stream()
+                .peek(this::sincronizarAlertaFecha)
                 .filter(p -> p.getProximoKm() != null && p.getProximoKm() <= km)
                 .map(this::entityToDTO).toList();
     }
@@ -152,5 +177,54 @@ public class PlanMantenimientoServiceImpl implements PlanMantenimientoService {
                 .proximoKm(e.getProximoKm())
                 .proximaFecha(e.getProximaFecha())
                 .build();
+    }
+    private void sincronizarAlertaFecha(PlanMantenimiento plan) {
+        if (plan.getId() == null) {
+            return;
+        }
+        LocalDate proxima = plan.getProximaFecha();
+        List<Alerta> pendientes = alertaRepo.findByPlanIdOrderByFechaProgramadaAsc(plan.getId()).stream()
+                .filter(a -> a.getEstado() == EstadoAlerta.PENDIENTE)
+                .filter(a -> a.getTipo() == TipoAlerta.FECHA || a.getTipo() == TipoAlerta.CORRECTIVO)
+                .toList();
+
+        if (proxima == null) {
+            pendientes.forEach(alertaRepo::delete);
+            return;
+        }
+
+        LocalDate hoy = LocalDate.now();
+        TipoAlerta tipo;
+        ClasificacionAlerta clasif;
+        String mensaje;
+
+        if (proxima.isBefore(hoy)) {
+            tipo = TipoAlerta.CORRECTIVO;
+            clasif = ClasificacionAlerta.VENCIDA;
+            mensaje = "Plan " + plan.getNombre() + " vencido por fecha. Atención correctiva urgente.";
+        } else {
+            long diasRestantes = ChronoUnit.DAYS.between(hoy, proxima);
+            tipo = TipoAlerta.FECHA;
+            clasif = ClasificacionAlerta.PROXIMA;
+            if (diasRestantes <= UMBRAL_PROXIMA_FECHA) {
+                mensaje = "Plan " + plan.getNombre() + " próximo a vencer el " + proxima + ".";
+            } else {
+                mensaje = "Plan " + plan.getNombre() + " programado para el " + proxima + ".";
+            }
+        }
+
+        Alerta alerta = pendientes.isEmpty() ? new Alerta() : pendientes.get(0);
+        alerta.setVehiculo(plan.getVehiculo());
+        alerta.setPlan(plan);
+        alerta.setTipo(tipo);
+        alerta.setClasificacion(clasif);
+        alerta.setMensaje(mensaje);
+        alerta.setFechaProgramada(proxima);
+        alerta.setEstado(EstadoAlerta.PENDIENTE);
+        alertaRepo.save(alerta);
+
+        if (pendientes.size() > 1) {
+            pendientes.subList(1, pendientes.size()).forEach(alertaRepo::delete);
+        }
     }
 }

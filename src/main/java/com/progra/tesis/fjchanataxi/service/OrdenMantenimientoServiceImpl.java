@@ -416,7 +416,109 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
         }
     }
 
+    /** Genera la factura de una orden que ya fue atendida (cerrada). */
+    @Override
+    public FacturaOrdenDTO generarFactura(Long ordenId) {
+        if (ordenId == null || ordenId <= 0) {
+            throw new ReglaNegocioException("Debe indicar el identificador de la orden");
+        }
+
+        OrdenMantenimiento om = ordenRepo.findById(ordenId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Orden no encontrada"));
+        if (om.getEstado() != EstadoOrden.CERRADA) {
+            throw new ReglaNegocioException("La orden debe estar cerrada para generar la factura");
+        }
+
+        return ordenToFactura(om);
+    }
+
+    /** Reporte detallado de una orden específica identificada por su código. */
+    @Override
+    public ReporteMantenimientoDetalladoDTO generarReporteDetalladoPorCodigo(String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            throw new ReglaNegocioException("Debe indicar el código de la orden");
+        }
+
+        return ordenRepo.findByCodigo(codigo.trim())
+                .map(this::ordenToReporteDetallado)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe orden con ese código"));
+    }
+
     // ---- helpers internos ----
+    private FacturaOrdenDTO ordenToFactura(OrdenMantenimiento orden) {
+        List<FacturaTareaDTO> tareas = orden.getTareas() != null
+                ? orden.getTareas().stream()
+                .sorted(Comparator.comparing(Tarea::getId, Comparator.nullsLast(Long::compareTo)))
+                .map(this::tareaToFactura)
+                .toList()
+                : List.of();
+
+        Vehiculo vehiculo = orden.getVehiculo();
+        String vehiculoDescripcion = concatValores(
+                vehiculo.getMarca(),
+                vehiculo.getModelo(),
+                vehiculo.getAnio() != null ? vehiculo.getAnio().toString() : null);
+        vehiculoDescripcion = vehiculoDescripcion.isBlank() ? null : vehiculoDescripcion;
+
+        return FacturaOrdenDTO.builder()
+                .ordenId(orden.getId())
+                .codigo(orden.getCodigo())
+                .fechaApertura(orden.getFechaApertura())
+                .fechaCierre(orden.getFechaCierre())
+                .vehiculoPlaca(vehiculo.getPlaca())
+                .vehiculoDescripcion(vehiculoDescripcion)
+                .responsableNombre(nombreCompleto(orden.getResponsable()))
+                .totalManoObra(orden.getTotalManoObra())
+                .totalRepuestos(orden.getTotalRepuestos())
+                .subtotal(orden.getSubtotal())
+                .ivaPorc(orden.getIvaPorc())
+                .ivaValor(orden.getIvaValor())
+                .total(orden.getTotal())
+                .tareas(tareas)
+                .build();
+    }
+
+    private FacturaTareaDTO tareaToFactura(Tarea tarea) {
+        List<FacturaRepuestoDTO> repuestos = tarea.getRepuestos() != null
+                ? tarea.getRepuestos().stream()
+                .sorted(Comparator.comparing(RepuestoUsado::getId, Comparator.nullsLast(Long::compareTo)))
+                .map(this::repuestoToFactura)
+                .toList()
+                : List.of();
+
+        BigDecimal totalRepuestos = repuestos.stream()
+                .map(FacturaRepuestoDTO::getCostoTotal)
+                .filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal manoObra = nvl(tarea.getCostoManoObra());
+        BigDecimal totalTarea = manoObra.add(totalRepuestos);
+
+        return FacturaTareaDTO.builder()
+                .descripcion(tarea.getDescripcion())
+                .estado(tarea.getEstado() != null ? tarea.getEstado().name() : null)
+                .tecnicoAsignado(nombreCompleto(tarea.getAsignadoA()))
+                .horas(tarea.getHoras())
+                .costoManoObra(manoObra)
+                .totalRepuestos(totalRepuestos)
+                .totalTarea(totalTarea)
+                .repuestos(repuestos)
+                .build();
+    }
+
+    private FacturaRepuestoDTO repuestoToFactura(RepuestoUsado repuesto) {
+        BigDecimal cantidad = nvl(repuesto.getCantidad());
+        BigDecimal costoUnitario = nvl(repuesto.getCostoUnitario());
+        BigDecimal total = cantidad.multiply(costoUnitario);
+
+        return FacturaRepuestoDTO.builder()
+                .descripcion(repuesto.getDescripcion())
+                .cantidad(cantidad)
+                .costoUnitario(costoUnitario)
+                .costoTotal(total)
+                .build();
+    }
+
     private ReporteMantenimientoDetalladoDTO ordenToReporteDetallado(OrdenMantenimiento orden) {
         List<ReporteTareaDetalladaDTO> tareas = orden.getTareas() != null
                 ? orden.getTareas().stream()

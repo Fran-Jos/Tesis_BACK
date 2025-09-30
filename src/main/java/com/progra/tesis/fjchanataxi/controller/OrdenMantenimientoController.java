@@ -1,5 +1,6 @@
 package com.progra.tesis.fjchanataxi.controller;
 
+import com.progra.tesis.fjchanataxi.dto.FacturaOrdenDTO;
 import com.progra.tesis.fjchanataxi.dto.OrdenDTO;
 import com.progra.tesis.fjchanataxi.dto.ReporteMantenimientoDetalladoDTO;
 import com.progra.tesis.fjchanataxi.dto.RepuestoUsadoDTO;
@@ -73,6 +74,12 @@ public class OrdenMantenimientoController {
         return ResponseEntity.ok(ordenService.cerrar(id, dto));
     }
 
+    @GetMapping("/{id}/factura")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    public ResponseEntity<FacturaOrdenDTO> factura(@PathVariable @Min(1) Long id) {
+        return ResponseEntity.ok(ordenService.generarFactura(id));
+    }
+
     @GetMapping("/codigo/{codigo}")
     @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','TECNICO')")
     public ResponseEntity<OrdenDTO> buscarPorCodigo(@PathVariable String codigo) {
@@ -133,6 +140,12 @@ public class OrdenMantenimientoController {
                                                                                    @RequestParam(required = false) Long vehiculoId,
                                                                                    @RequestParam(required = false) EstadoOrden estado) {
         return ResponseEntity.ok(ordenService.generarReporteDetallado(desde, hasta, vehiculoId, estado));
+    }
+
+    @GetMapping("/reportes/detallado/codigo/{codigo}")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','TECNICO')")
+    public ResponseEntity<ReporteMantenimientoDetalladoDTO> reporteDetalladoPorCodigo(@PathVariable String codigo) {
+        return ResponseEntity.ok(ordenService.generarReporteDetalladoPorCodigo(codigo));
     }
 
     @GetMapping(value = "/reportes/detallado/pdf", produces = MediaType.APPLICATION_PDF_VALUE)

@@ -37,4 +37,8 @@ public interface OrdenMantenimientoService {
                                                                    Long vehiculoId, EstadoOrden estado);
 
     byte[] generarReporteDetalladoPdf(LocalDateTime desde, LocalDateTime hasta, Long vehiculoId, EstadoOrden estado);
+
+    FacturaOrdenDTO generarFactura(Long ordenId);
+
+    ReporteMantenimientoDetalladoDTO generarReporteDetalladoPorCodigo(String codigo);
 }

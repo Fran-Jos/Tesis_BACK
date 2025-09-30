@@ -31,4 +31,10 @@ public interface OrdenMantenimientoService {
 
     // Resumen de totales
     OrdenDTO resumenTotalesPorRango(LocalDateTime desde, LocalDateTime hasta, EstadoOrden estado);
+
+    // Reportes detallados
+    List<ReporteMantenimientoDetalladoDTO> generarReporteDetallado(LocalDateTime desde, LocalDateTime hasta,
+                                                                   Long vehiculoId, EstadoOrden estado);
+
+    byte[] generarReporteDetalladoPdf(LocalDateTime desde, LocalDateTime hasta, Long vehiculoId, EstadoOrden estado);
 }

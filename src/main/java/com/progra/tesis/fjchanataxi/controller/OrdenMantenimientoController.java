@@ -1,6 +1,7 @@
 package com.progra.tesis.fjchanataxi.controller;
 
 import com.progra.tesis.fjchanataxi.dto.OrdenDTO;
+import com.progra.tesis.fjchanataxi.dto.ReporteMantenimientoDetalladoDTO;
 import com.progra.tesis.fjchanataxi.dto.RepuestoUsadoDTO;
 import com.progra.tesis.fjchanataxi.dto.TareaDTO;
 import com.progra.tesis.fjchanataxi.enums.EstadoOrden;
@@ -8,6 +9,9 @@ import com.progra.tesis.fjchanataxi.enums.TipoOrden;
 import com.progra.tesis.fjchanataxi.service.OrdenMantenimientoService;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -120,5 +124,28 @@ public class OrdenMantenimientoController {
                                                     @RequestParam LocalDateTime hasta,
                                                     @RequestParam(required = false) EstadoOrden estado) {
         return ResponseEntity.ok(ordenService.resumenTotalesPorRango(desde, hasta, estado));
+    }
+
+    @GetMapping("/reportes/detallado")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','TECNICO')")
+    public ResponseEntity<List<ReporteMantenimientoDetalladoDTO>> reporteDetallado(@RequestParam LocalDateTime desde,
+                                                                                   @RequestParam LocalDateTime hasta,
+                                                                                   @RequestParam(required = false) Long vehiculoId,
+                                                                                   @RequestParam(required = false) EstadoOrden estado) {
+        return ResponseEntity.ok(ordenService.generarReporteDetallado(desde, hasta, vehiculoId, estado));
+    }
+
+    @GetMapping(value = "/reportes/detallado/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','TECNICO')")
+    public ResponseEntity<byte[]> reporteDetalladoPdf(@RequestParam LocalDateTime desde,
+                                                      @RequestParam LocalDateTime hasta,
+                                                      @RequestParam(required = false) Long vehiculoId,
+                                                      @RequestParam(required = false) EstadoOrden estado) {
+        byte[] pdf = ordenService.generarReporteDetalladoPdf(desde, hasta, vehiculoId, estado);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename("reporte_mantenimiento_detallado.pdf").build());
+        headers.setCacheControl(CacheControl.noCache().getHeaderValue());
+        return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
     }
 }

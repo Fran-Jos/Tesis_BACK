@@ -498,7 +498,6 @@ public class OrdenMantenimientoServiceImpl implements OrdenMantenimientoService 
                 .descripcion(tarea.getDescripcion())
                 .estado(tarea.getEstado() != null ? tarea.getEstado().name() : null)
                 .tecnicoAsignado(nombreCompleto(tarea.getAsignadoA()))
-                .horas(tarea.getHoras())
                 .costoManoObra(manoObra)
                 .totalRepuestos(totalRepuestos)
                 .totalTarea(totalTarea)
